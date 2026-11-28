@@ -1,0 +1,22 @@
+[project]
+name = "03-respiratory-tracking"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "cengkooo", email = "andryanoshevchenkolimbong@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "gradio>=6.32.0",
+    "matplotlib>=3.11.2",
+    "mediapipe>=1.2.3",
+    "numpy>=2.5.5",
+    "scipy>=1.18.1",
+]
+
+[project.scripts]
+03-respiratory-tracking = "03_respiratory_tracking:main"
+
+[build-system]
+requires = ["uv_build>=0.12.12,<0.13.0"]
+build-backend = "uv_build"
