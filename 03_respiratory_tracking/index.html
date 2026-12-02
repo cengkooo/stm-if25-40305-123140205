@@ -1,0 +1,92 @@
+<!DOCTYPE html> <!-- Declares HTML5 document standard -->
+<html lang="id"> <!-- Sets document root language to Indonesian -->
+<head> <!-- Opens document metadata head section -->
+  <meta charset="UTF-8"> <!-- Sets UTF-8 character encoding -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"> <!-- Configures responsive mobile/desktop viewport scaling -->
+  <title>Respiratory Tracking dari Gerak Bahu</title> <!-- Sets browser tab title -->
+  <link rel="stylesheet" href="css/style.css"> <!-- Links application stylesheet -->
+</head> <!-- Closes head section -->
+<body> <!-- Opens visible document body -->
+  <div class="app-shell"> <!-- Wraps main application layout container -->
+    <header class="app-header"> <!-- Displays title, privacy notice, and method selector -->
+      <div class="header-text"> <!-- Groups heading and privacy badge -->
+        <h1>Respiratory Tracking dari Gerak Bahu</h1> <!-- Displays main application heading -->
+        <p class="privacy-note">Privasi terjaga: pemrosesan 100% lokal di browser, video tidak pernah disimpan atau diunggah.</p> <!-- States client-side privacy guarantee -->
+      </div> <!-- Closes header text container -->
+      <div class="header-controls"> <!-- Groups camera trigger and method switch controls -->
+        <button id="btn-camera" class="btn btn-primary" type="button">Aktifkan Kamera</button> <!-- Toggles live webcam stream on/off -->
+        <div class="method-switch" role="group" aria-label="Pilih Metode Tracking"> <!-- Groups tracking method toggle buttons -->
+          <button id="btn-method-pose" class="btn btn-method active" type="button" data-method="pose">Metode B: Pose (MediaPipe)</button> <!-- Selects PoseLandmarker shoulder tracking -->
+          <button id="btn-method-classic" class="btn btn-method" type="button" data-method="classic">Metode A: Klasik (Optical Flow)</button> <!-- Selects OpenCV optical flow tracking -->
+        </div> <!-- Closes method switch group -->
+      </div> <!-- Closes header controls container -->
+    </header> <!-- Closes header section -->
+
+    <div id="error-banner" class="alert-banner hidden" role="alert"></div> <!-- Displays camera permission or hardware error messages -->
+
+    <main class="main-grid"> <!-- Arranges camera stage and signal telemetry side-by-side -->
+      <section class="card camera-card"> <!-- Holds live webcam feed, overlay canvas, and user guidelines -->
+        <div class="card-header"> <!-- Displays camera card title and live status pill -->
+          <h2>Kamera Live &amp; Overlay Bahu</h2> <!-- Titles webcam preview panel -->
+          <span id="status-badge" class="status-badge">Kamera nonaktif</span> <!-- Shows current camera and tracking status -->
+        </div> <!-- Closes camera card header -->
+
+        <div class="video-stage"> <!-- Creates relative positioning stage stacking video and canvas -->
+          <video id="webcam-video" autoplay playsinline muted></video> <!-- Renders live local webcam stream without audio -->
+          <canvas id="overlay-canvas" width="640" height="480"></canvas> <!-- Renders shoulder landmarks, ROIs, and alignment guides over video -->
+          <div id="camera-placeholder" class="stage-placeholder">Klik "Aktifkan Kamera" dan izinkan akses webcam pada browser.</div> <!-- Prompts user before webcam starts -->
+        </div> <!-- Closes video stage container -->
+
+        <div class="stage-footer"> <!-- Displays live frame diagnostics and Fase 3 action slot -->
+          <span id="fps-readout" class="meta-chip">FPS: --</span> <!-- Reports real-time frame rate from performance.now() -->
+          <span id="method-readout" class="meta-chip">Metode: B (Pose)</span> <!-- Reports currently selected tracking method -->
+          <button id="btn-reset-roi" class="btn btn-secondary hidden" type="button">Reset Titik Fitur</button> <!-- Resets optical flow feature points for Method A -->
+          <button id="btn-reset-roi-pos" class="btn btn-secondary hidden" type="button">Reset Posisi ROI</button> <!-- Restores default shoulder ROI box positions -->
+          <label id="clahe-toggle-wrap" class="toggle-chip hidden"><input id="chk-clahe" type="checkbox" checked> CLAHE</label> <!-- Toggles adaptive contrast for dim lighting -->
+        </div> <!-- Closes stage footer -->
+
+        <ul class="guide-list"> <!-- Lists onscreen posture and framing instructions for users -->
+          <li>Duduk tegak menghadap kamera dengan jarak sekitar 50 sampai 80 cm.</li> <!-- Advises optimal camera distance -->
+          <li>Pastikan kedua bahu terlihat jelas dan pencahayaan cukup terang.</li> <!-- Advises shoulder visibility and lighting -->
+          <li>Hindari gerakan kepala atau badan yang berlebihan selama pengukuran.</li> <!-- Advises minimizing motion artifacts -->
+        </ul> <!-- Closes instruction list -->
+      </section> <!-- Closes camera card -->
+
+      <section class="card telemetry-card"> <!-- Holds respiratory rate readout and real-time waveform canvas -->
+        <div class="bpm-panel"> <!-- Displays large BPM readout and breath rate category -->
+          <div class="bpm-main"> <!-- Groups numeric BPM value and unit label -->
+            <span class="bpm-label">Laju Napas</span> <!-- Labels respiratory rate card -->
+            <div class="bpm-value-row"> <!-- Aligns large number with unit suffix -->
+              <strong id="bpm-value">--</strong> <!-- Displays primary estimated breaths per minute -->
+              <span class="bpm-unit">napas / menit</span> <!-- Displays measurement unit -->
+              <span id="bpm-category" class="bpm-category">Menunggu data</span> <!-- Displays adult resting breathing category -->
+            </div> <!-- Closes BPM value row -->
+          </div> <!-- Closes BPM main container -->
+          <div class="bpm-substats"> <!-- Holds secondary estimator comparison metrics -->
+            <div class="stat-box"><span>FFT Peak</span><strong id="bpm-fft">--</strong></div> <!-- Displays FFT spectrum BPM estimate -->
+            <div class="stat-box"><span>Peak IBI</span><strong id="bpm-peaks">--</strong></div> <!-- Displays time-domain peak interval BPM estimate -->
+            <div class="stat-box"><span>Status Sinyal</span><strong id="signal-status">Menunggu kamera</strong></div> <!-- Displays signal readiness or quality status -->
+          </div> <!-- Closes substats grid -->
+        </div> <!-- Closes BPM panel -->
+
+        <div class="chart-header"> <!-- Holds waveform title and signal comparison mode controls -->
+          <h2>Grafik Sinyal Napas (30 Detik Terakhir)</h2> <!-- Titles real-time respiratory chart -->
+          <div class="chart-actions"> <!-- Groups raw vs filtered toggle and export buttons -->
+            <select id="chart-mode" class="select-input" aria-label="Mode Tampilan Grafik"> <!-- Switches waveform display between filtered, raw, or overlay -->
+              <option value="filtered">Sesudah Preprocessing</option> <!-- Displays cleaned respiratory waveform -->
+              <option value="raw">Sebelum Preprocessing (Raw)</option> <!-- Displays raw detrended shoulder signal -->
+              <option value="both">Bandingkan Keduanya</option> <!-- Overlays raw and filtered signals together -->
+            </select> <!-- Closes chart mode selector -->
+            <button id="btn-export-png" class="btn btn-secondary" type="button" disabled>Unduh PNG</button> <!-- Downloads waveform canvas image for README proof -->
+            <button id="btn-export-csv" class="btn btn-secondary" type="button" disabled>Ekspor CSV</button> <!-- Exports timestamped raw and filtered buffers to CSV -->
+          </div> <!-- Closes chart actions container -->
+        </div> <!-- Closes chart header -->
+
+        <canvas id="signal-chart" class="signal-chart" width="640" height="280"></canvas> <!-- Renders real-time respiratory waveform graph -->
+      </section> <!-- Closes telemetry card -->
+    </main> <!-- Closes main layout grid -->
+  </div> <!-- Closes app shell -->
+
+  <script type="module" src="js/main.js"></script> <!-- Loads main ES module application controller -->
+</body> <!-- Closes visible body -->
+</html> <!-- Closes HTML document -->

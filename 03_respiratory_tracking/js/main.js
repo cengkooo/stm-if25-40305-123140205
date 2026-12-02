@@ -1,10 +1,10 @@
-// Main browser application controller wiring live webcam, Pose & Classic trackers, ROI drag, and signal buffer // Summarizes file scope
+// Main browser application controller wiring live webcam, trackers, DSP pipeline, real-time chart, and exports // Summarizes file scope
 
 import { CameraManager } from './camera.js'; // Imports WebRTC live webcam controller
 import { PoseShoulderTracker } from './tracker-pose.js'; // Imports Method B MediaPipe Pose tracker module
 import { ClassicShoulderTracker } from './tracker-classic.js'; // Imports Method A OpenCV optical flow tracker module
 import { SignalProcessor } from './signal-processing.js'; // Imports resampling, detrending, band-pass, and BPM module
-import { SignalChart } from './chart.js'; // Imports Canvas2D waveform chart module
+import { SignalChart } from './chart.js'; // Imports Canvas2D waveform chart and PNG/CSV exporter
 
 const videoEl = document.getElementById('webcam-video'); // References live HTML5 video element
 const overlayCanvas = document.getElementById('overlay-canvas'); // References overlay canvas layered atop video
@@ -14,16 +14,22 @@ const btnCamera = document.getElementById('btn-camera'); // References camera st
 const btnMethodPose = document.getElementById('btn-method-pose'); // References Method B (Pose) switch button
 const btnMethodClassic = document.getElementById('btn-method-classic'); // References Method A (Classic) switch button
 const btnResetRoi = document.getElementById('btn-reset-roi'); // References ROI feature reset button
+const btnResetRoiPos = document.getElementById('btn-reset-roi-pos'); // References ROI box position reset button
+const claheToggleWrap = document.getElementById('clahe-toggle-wrap'); // References CLAHE checkbox wrapper pill
+const chkClahe = document.getElementById('chk-clahe'); // References CLAHE toggle checkbox input
 const errorBanner = document.getElementById('error-banner'); // References camera or model error alert banner
 const cameraPlaceholder = document.getElementById('camera-placeholder'); // References idle camera overlay prompt
 const statusBadge = document.getElementById('status-badge'); // References top-right camera and model status badge
 const fpsReadout = document.getElementById('fps-readout'); // References live FPS counter chip
 const methodReadout = document.getElementById('method-readout'); // References active method readout chip
 const bpmValueEl = document.getElementById('bpm-value'); // References primary BPM numeric readout
+const bpmCategoryEl = document.getElementById('bpm-category'); // References breathing rate category badge
 const bpmFftEl = document.getElementById('bpm-fft'); // References FFT BPM comparison readout
 const bpmPeaksEl = document.getElementById('bpm-peaks'); // References Peak Detection BPM comparison readout
 const signalStatusEl = document.getElementById('signal-status'); // References signal readiness and quality message
 const chartModeSelect = document.getElementById('chart-mode'); // References raw vs filtered display selector
+const btnExportPng = document.getElementById('btn-export-png'); // References chart PNG download button
+const btnExportCsv = document.getElementById('btn-export-csv'); // References signal CSV export button
 
 const camera = new CameraManager(videoEl); // Instantiates webcam manager bound to video element
 const poseTracker = new PoseShoulderTracker(); // Instantiates Method B PoseLandmarker tracker
@@ -35,7 +41,9 @@ let activeMethod = 'pose'; // Tracks currently selected tracking method ('pose' 
 let rafId = null; // Stores active requestAnimationFrame handle for clean cancellation
 let lastFrameTime = 0; // Stores previous frame timestamp for FPS calculation
 let smoothedFps = 0; // Stores exponentially smoothed live FPS estimate
-let lastProcessUpdateMs = 0; // Throttles periodic DSP processing updates
+let lastChartUpdateMs = 0; // Throttles live waveform redraws (~150 ms)
+let lastBpmUpdateMs = 0; // Throttles BPM text updates (~1000 ms)
+let lastDetectedMs = 0; // Tracks timestamp of most recent valid shoulder detection
 let isInitializingTracker = false; // Prevents frame detection while model or WASM is loading
 let draggingRoiKey = null; // Tracks active ROI box ('left' or 'right') during pointer drag
 let lastPointerNorm = null; // Stores last pointer position in [0..1] canvas coordinates
@@ -55,18 +63,61 @@ function setStatusBadge(text, isLive = false) { // Updates top-right camera/mode
   statusBadge.classList.toggle('live', isLive); // Toggles green active badge style
 } // Ends setStatusBadge
 
-function resetTelemetryDisplay(statusText) { // Clears BPM readouts and sets informative collection status
+function setSignalStatus(text, tone = 'neutral') { // Updates signal quality readout text and color class
+  signalStatusEl.textContent = text; // Sets quality message text
+  signalStatusEl.classList.remove('status-good', 'status-warn', 'status-danger'); // Clears prior tone classes
+  if (tone === 'good') { // Applies healthy green tone
+    signalStatusEl.classList.add('status-good'); // Adds green class
+  } else if (tone === 'warn') { // Applies amber caution tone
+    signalStatusEl.classList.add('status-warn'); // Adds amber class
+  } else if (tone === 'danger') { // Applies red motion-warning tone
+    signalStatusEl.classList.add('status-danger'); // Adds red class
+  } // Ends tone branch
+} // Ends setSignalStatus
+
+function updateBpmCategory(bpm) { // Classifies estimated BPM against adult resting reference (12-20 BPM)
+  bpmCategoryEl.classList.remove('normal', 'elevated'); // Resets category color classes
+  if (bpm === null || !Number.isFinite(bpm)) { // Handles warmup or missing estimate
+    bpmCategoryEl.textContent = 'Menunggu data'; // Displays neutral pending label
+    return; // Exits early
+  } // Ends missing BPM check
+  if (bpm < 12) { // Classifies slow breathing rate below 12 BPM
+    bpmCategoryEl.textContent = 'Napas pelan (< 12)'; // Labels slow breathing
+    bpmCategoryEl.classList.add('elevated'); // Highlights outside resting norm
+  } else if (bpm <= 20) { // Classifies typical adult resting range 12 to 20 BPM
+    bpmCategoryEl.textContent = 'Normal dewasa (12 sampai 20)'; // Labels resting normal breathing
+    bpmCategoryEl.classList.add('normal'); // Highlights healthy resting range
+  } else { // Classifies rapid breathing above 20 BPM
+    bpmCategoryEl.textContent = 'Napas cepat (> 20)'; // Labels fast breathing
+    bpmCategoryEl.classList.add('elevated'); // Highlights elevated breathing rate
+  } // Ends category thresholds
+} // Ends updateBpmCategory
+
+function setExportsEnabled(enabled) { // Enables or disables PNG and CSV export buttons based on data availability
+  btnExportPng.disabled = !enabled; // Toggles PNG download button state
+  btnExportCsv.disabled = !enabled; // Toggles CSV export button state
+} // Ends setExportsEnabled
+
+function resetTelemetryDisplay(statusText) { // Clears BPM readouts and sets collection status
   bpmValueEl.textContent = '--'; // Clears headline BPM digit display
   bpmFftEl.textContent = '--'; // Clears FFT BPM readout
   bpmPeaksEl.textContent = '--'; // Clears Peak Detection BPM readout
-  signalStatusEl.textContent = statusText; // Sets status text (e.g. warmup progress)
+  updateBpmCategory(null); // Resets breathing rate category pill
+  setSignalStatus(statusText, 'neutral'); // Resets signal status text and tone
+  setExportsEnabled(false); // Disables export buttons while buffer is empty
 } // Ends resetTelemetryDisplay
 
-function updateMethodButtons() { // Synchronizes UI toggle states and ROI button visibility
+function getActiveMethodLabel() { // Returns human-readable label for currently selected tracking method
+  return activeMethod === 'pose' ? 'Metode B (Pose)' : 'Metode A (Klasik)'; // Maps internal key to UI label
+} // Ends getActiveMethodLabel
+
+function updateMethodButtons() { // Synchronizes UI toggle states and Method A control visibility
   const isPose = activeMethod === 'pose'; // Checks if Method B (Pose) is selected
   btnMethodPose.classList.toggle('active', isPose); // Highlights Pose button when active
   btnMethodClassic.classList.toggle('active', !isPose); // Highlights Classic button when active
-  btnResetRoi.classList.toggle('hidden', isPose); // Shows feature reset button only for Method A Classic
+  btnResetRoi.classList.toggle('hidden', isPose); // Shows feature reset button only for Method A
+  btnResetRoiPos.classList.toggle('hidden', isPose); // Shows ROI position reset button only for Method A
+  claheToggleWrap.classList.toggle('hidden', isPose); // Shows CLAHE checkbox only for Method A
   overlayCanvas.style.cursor = isPose ? 'default' : 'grab'; // Indicates draggable ROIs in Classic mode
   methodReadout.textContent = isPose ? 'Metode: B (Pose)' : 'Metode: A (Klasik)'; // Updates active method chip label
 } // Ends updateMethodButtons
@@ -83,18 +134,30 @@ function getNormalizedPointerCoords(event) { // Converts mouse/touch pointer eve
   return { x, y }; // Returns clamped normalized coordinates
 } // Ends getNormalizedPointerCoords
 
-function applyTelemetrySnapshot(result) { // Updates numeric BPM and quality status elements from SignalProcessor output
-  signalStatusEl.textContent = result.quality.message; // Shows warmup progress or quality classification
+function applyBpmSnapshot(result, shoulderMissing) { // Updates BPM digits, category badge, and quality indicator
+  if (shoulderMissing) { // Overrides quality text if shoulders stayed undetected for over 1.5s
+    setSignalStatus('Bahu tidak terdeteksi, posisikan kedua bahu di frame', 'warn'); // Prompts user to adjust posture
+  } else if (result.quality.status === 'good') { // Colors status green when signal is clean
+    setSignalStatus(result.quality.message, 'good'); // Shows healthy status
+  } else if (result.quality.status === 'noisy') { // Colors status red on excessive body motion
+    setSignalStatus(result.quality.message, 'danger'); // Shows motion artifact warning
+  } else { // Colors status amber during warmup or weak signal
+    setSignalStatus(result.quality.message, 'warn'); // Shows warmup or framing warning
+  } // Ends quality status mapping
+
   if (!result.ready) { // Holds placeholder dashes while window accumulates initial 15 seconds
     bpmValueEl.textContent = '--'; // Keeps primary BPM hidden during warmup
     bpmFftEl.textContent = '--'; // Keeps FFT BPM hidden during warmup
     bpmPeaksEl.textContent = '--'; // Keeps Peak BPM hidden during warmup
+    updateBpmCategory(null); // Keeps category badge neutral during warmup
     return; // Exits early during warmup
   } // Ends warmup check
+
   bpmValueEl.textContent = result.bpm !== null ? result.bpm.toFixed(1) : '--'; // Displays stabilized primary BPM
   bpmFftEl.textContent = result.bpmFft !== null ? `${result.bpmFft.toFixed(1)} BPM` : '--'; // Displays FFT spectrum BPM
   bpmPeaksEl.textContent = result.bpmPeaks !== null ? `${result.bpmPeaks.toFixed(1)} BPM` : '--'; // Displays Peak Detection BPM
-} // Ends applyTelemetrySnapshot
+  updateBpmCategory(result.bpm); // Updates resting respiratory category badge
+} // Ends applyBpmSnapshot
 
 async function ensureActiveTrackerReady() { // Initializes currently selected tracker and surfaces clear loading status
   isInitializingTracker = true; // Pauses frame detection during asynchronous load
@@ -102,18 +165,19 @@ async function ensureActiveTrackerReady() { // Initializes currently selected tr
   try { // Wraps CDN/WASM initialization with loading indicator
     await tracker.init((msg) => { // Passes status callback for loading feedback
       setStatusBadge(msg, false); // Shows loading message in status badge
-      signalStatusEl.textContent = msg; // Mirrors loading state in telemetry card
+      setSignalStatus(msg, 'warn'); // Mirrors loading state in telemetry card
     }); // Ends init call
     if (camera.isActive()) { // Restores live tracking status once model is ready
-      setStatusBadge(activeMethod === 'pose' ? 'Live: Metode B (Pose)' : 'Live: Metode A (Klasik)', true); // Marks live mode
+      setStatusBadge(`Live: ${getActiveMethodLabel()}`, true); // Marks active live mode
       resetTelemetryDisplay('Mengumpulkan data (0/15 dtk)...'); // Prompts initial collection window
+      lastDetectedMs = performance.now(); // Initializes shoulder-lost timer on fresh start
     } // Ends active camera check
   } finally { // Always clears loading guard even on error
     isInitializingTracker = false; // Resumes loop eligibility
   } // Ends finally block
 } // Ends ensureActiveTrackerReady
 
-function renderLoop(timestampMs) { // Runs per-frame tracking, overlay drawing, and periodic BPM updates
+function renderLoop(timestampMs) { // Runs per-frame tracking, real-time chart redraw (~150 ms), and periodic BPM (~1 s)
   if (!camera.isActive()) { // Stops loop gracefully if camera was turned off
     return; // Exits animation loop
   } // Ends active stream check
@@ -137,15 +201,29 @@ function renderLoop(timestampMs) { // Runs per-frame tracking, overlay drawing, 
 
     if (frameResult.detected && frameResult.normalizedY !== null) { // Appends valid signal sample with precise timestamp
       signalProcessor.addSample(timestampMs, frameResult.normalizedY); // Stores sample in sliding 30s buffer
-    } else if (frameResult.reason && signalProcessor.getDurationSeconds() < 2) { // Surfaces framing hint before buffer fills
-      signalStatusEl.textContent = frameResult.reason; // Displays framing guidance in telemetry panel
+      lastDetectedMs = timestampMs; // Refreshes last valid shoulder detection time
     } // Ends valid sample branch
 
-    if (timestampMs - lastProcessUpdateMs >= 500) { // Updates warmup countdown and BPM every 0.5-1s
-      lastProcessUpdateMs = timestampMs; // Records update timestamp
+    const shoulderMissing = timestampMs - lastDetectedMs > 1500; // Flags missing shoulders if absent > 1.5 seconds
+    const needChartDraw = timestampMs - lastChartUpdateMs >= 150; // Refreshes live waveform ~6-7 times per second
+    const needBpmDraw = timestampMs - lastBpmUpdateMs >= 1000; // Refreshes BPM readout once per second
+
+    if (needChartDraw || needBpmDraw) { // Runs DSP pipeline when chart or BPM refresh is due
       const snapshot = signalProcessor.process(); // Runs resampling, detrending, band-pass, and BPM estimation
-      applyTelemetrySnapshot(snapshot); // Updates BPM and status UI
-    } // Ends periodic update check
+      if (needChartDraw) { // Redraws real-time waveform canvas when samples exist
+        lastChartUpdateMs = timestampMs; // Records chart render timestamp
+        if (snapshot.timestampsSec.length >= 2) { // Renders live waveform once 2+ uniform points exist
+          chart.render(snapshot, { methodLabel: getActiveMethodLabel() }); // Plots waveform with axes and legend
+          setExportsEnabled(true); // Enables PNG and CSV download buttons
+        } else { // Shows collection status on chart before 2s of data arrive
+          chart.renderPlaceholder(frameResult.reason || 'Mengumpulkan titik awal sinyal...'); // Shows placeholder prompt
+        } // Ends sample sufficiency check
+      } // Ends chart update check
+      if (needBpmDraw) { // Updates numeric BPM and quality status every 1 second
+        lastBpmUpdateMs = timestampMs; // Records BPM update timestamp
+        applyBpmSnapshot(snapshot, shoulderMissing); // Updates BPM digits, category, and quality tone
+      } // Ends BPM update check
+    } // Ends periodic DSP check
   } // Ends initialized tracker check
 
   rafId = requestAnimationFrame(renderLoop); // Schedules next animation frame
@@ -167,10 +245,12 @@ async function handleCameraToggle() { // Starts or stops live webcam stream on u
     btnCamera.classList.remove('is-stop'); // Restores primary cyan button style
     setStatusBadge('Kamera nonaktif', false); // Updates header badge text
     fpsReadout.textContent = 'FPS: --'; // Resets FPS counter display
-    resetTelemetryDisplay('Menunggu kamera'); // Resets BPM panel text
+    resetTelemetryDisplay('Menunggu kamera'); // Resets BPM panel text and disables exports
+    chart.renderPlaceholder('Aktifkan kamera untuk menampilkan grafik sinyal napas'); // Resets waveform chart
     lastFrameTime = 0; // Resets frame timestamp tracker
     smoothedFps = 0; // Resets smoothed FPS tracker
-    lastProcessUpdateMs = 0; // Resets DSP update timer
+    lastChartUpdateMs = 0; // Resets chart throttle timer
+    lastBpmUpdateMs = 0; // Resets BPM throttle timer
     return; // Exits stop handler
   } // Ends stop camera branch
 
@@ -184,8 +264,11 @@ async function handleCameraToggle() { // Starts or stops live webcam stream on u
     btnCamera.classList.add('is-stop'); // Applies red stop button styling
     poseTracker.resetState(); // Resets MediaPipe monotonic timestamp guard
     signalProcessor.reset(); // Starts clean signal buffer for new session
+    chart.renderPlaceholder('Memuat pelacak bahu dan mengumpulkan sinyal...'); // Clears stale chart view
     lastFrameTime = 0; // Resets FPS baseline before loop starts
-    lastProcessUpdateMs = 0; // Resets DSP update timer
+    lastChartUpdateMs = 0; // Resets chart throttle timer
+    lastBpmUpdateMs = 0; // Resets BPM throttle timer
+    lastDetectedMs = performance.now(); // Initializes shoulder detection timer
     rafId = requestAnimationFrame(renderLoop); // Starts render loop immediately so video stays responsive
     await ensureActiveTrackerReady(); // Loads PoseLandmarker or OpenCV.js asynchronously
   } catch (error) { // Displays clear user guidance when camera or model loading fails
@@ -208,8 +291,11 @@ async function handleMethodSwitch(nextMethod) { // Switches between Method A and
   activeMethod = nextMethod; // Updates active method state
   updateMethodButtons(); // Updates toggle button styling and cursor
   signalProcessor.reset(); // Clears signal buffer cleanly on method switch
-  lastProcessUpdateMs = 0; // Allows immediate warmup readout update
+  lastChartUpdateMs = 0; // Allows immediate chart redraw
+  lastBpmUpdateMs = 0; // Allows immediate warmup readout update
+  lastDetectedMs = performance.now(); // Resets shoulder-lost timer
   resetTelemetryDisplay(camera.isActive() ? 'Mengumpulkan data (0/15 dtk)...' : 'Menunggu kamera'); // Shows fresh warmup status
+  chart.renderPlaceholder(camera.isActive() ? 'Mengumpulkan data metode baru...' : 'Aktifkan kamera untuk menampilkan grafik sinyal napas'); // Clears old method waveform
 
   if (activeMethod === 'classic') { // Resets optical flow corners when entering Method A
     classicTracker.resetFeatures(); // Schedules fresh feature detection
@@ -250,7 +336,7 @@ overlayCanvas.addEventListener('pointermove', (event) => { // Translates dragged
   lastPointerNorm = pt; // Updates reference pointer point
 }); // Ends pointermove listener
 
-function endRoiDrag(event) { // Completes ROI drag and re-triggers optical flow corner detection
+function endRoiDrag(event) { // Completes ROI drag and resets buffer cleanly on new body region
   if (!draggingRoiKey) { // Ignores pointer up if no ROI was being dragged
     return; // Exits early
   } // Ends active drag check
@@ -260,7 +346,8 @@ function endRoiDrag(event) { // Completes ROI drag and re-triggers optical flow 
     overlayCanvas.releasePointerCapture(event.pointerId); // Frees pointer events
   } // Ends capture release check
   overlayCanvas.style.cursor = activeMethod === 'classic' ? 'grab' : 'default'; // Restores grab cursor
-  signalProcessor.reset(); // Resets buffer cleanly after moving ROI to new body position
+  signalProcessor.reset(); // Resets buffer cleanly after moving ROI
+  lastBpmUpdateMs = 0; // Forces immediate warmup feedback
   resetTelemetryDisplay('ROI dipindah, mengumpulkan data (0/15 dtk)...'); // Notifies user of clean buffer restart
 } // Ends endRoiDrag
 
@@ -273,9 +360,21 @@ btnMethodClassic.addEventListener('click', () => handleMethodSwitch('classic'));
 btnResetRoi.addEventListener('click', () => { // Re-seeds Shi-Tomasi features in Method A ROIs on button click
   classicTracker.resetFeatures(); // Schedules fresh corner detection
   signalProcessor.reset(); // Resets buffer cleanly after manual feature reset
+  lastBpmUpdateMs = 0; // Forces immediate warmup feedback
   resetTelemetryDisplay('Titik fitur direset, mengumpulkan data (0/15 dtk)...'); // Updates status feedback
-}); // Ends reset button listener
+}); // Ends feature reset listener
+btnResetRoiPos.addEventListener('click', () => { // Restores default shoulder ROI boxes in Method A
+  classicTracker.resetRoisToDefault(); // Resets left/right ROI positions and corners
+  signalProcessor.reset(); // Resets buffer cleanly after ROI reset
+  lastBpmUpdateMs = 0; // Forces immediate warmup feedback
+  resetTelemetryDisplay('Posisi ROI direset, mengumpulkan data (0/15 dtk)...'); // Updates status feedback
+}); // Ends ROI position reset listener
+chkClahe.addEventListener('change', (e) => { // Toggles CLAHE contrast enhancement for Method A dim-lighting tests
+  classicTracker.setUseClahe(e.target.checked); // Updates CLAHE setting and re-seeds corners
+}); // Ends CLAHE toggle listener
 chartModeSelect.addEventListener('change', (e) => chart.setMode(e.target.value)); // Binds chart display mode dropdown
+btnExportPng.addEventListener('click', () => chart.downloadPng(`respirasi-${activeMethod}`)); // Downloads PNG proof screenshot of chart
+btnExportCsv.addEventListener('click', () => chart.exportCsv(`respirasi-${activeMethod}`)); // Exports raw and filtered signal buffers as CSV
 
 updateMethodButtons(); // Initializes UI toggle states on page load
-chart.renderPlaceholder('Grafik sinyal real-time akan aktif pada Fase 4'); // Renders initial dark chart grid placeholder
+chart.renderPlaceholder('Aktifkan kamera untuk menampilkan grafik sinyal napas'); // Renders initial dark chart grid placeholder

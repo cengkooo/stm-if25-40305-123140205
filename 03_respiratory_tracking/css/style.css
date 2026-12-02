@@ -258,6 +258,52 @@ body { /* Configures base document typography and background */
   font-size: 0.95rem; /* Sets readable unit size */
 } /* Closes BPM unit rule */
 
+.bpm-category { /* Styles breathing rate classification badge beside BPM */
+  margin-left: auto; /* Pushes category badge to right edge of BPM row */
+  font-size: 0.8rem; /* Sets compact category text size */
+  padding: 4px 10px; /* Pads category badge */
+  border-radius: 999px; /* Creates pill border radius */
+  background: var(--surface); /* Uses neutral card surface */
+  border: 1px solid var(--border); /* Outlines category pill */
+  color: var(--muted); /* Uses muted color before measurement stabilizes */
+} /* Closes BPM category rule */
+
+.bpm-category.normal { /* Highlights normal adult resting breathing range */
+  color: #bbf7d0; /* Uses soft green foreground text */
+  border-color: var(--ok); /* Outlines badge in green */
+  background: rgba(34, 197, 94, 0.14); /* Applies subtle green tint */
+} /* Closes normal category rule */
+
+.bpm-category.elevated { /* Highlights slow or rapid breathing rate outside resting norm */
+  color: #fde68a; /* Uses warm amber foreground text */
+  border-color: var(--warn); /* Outlines badge in amber */
+  background: rgba(245, 158, 11, 0.14); /* Applies subtle amber tint */
+} /* Closes elevated category rule */
+
+.toggle-chip { /* Styles inline checkbox chip for Method A CLAHE option */
+  display: inline-flex; /* Aligns checkbox and label text horizontally */
+  align-items: center; /* Vertically centers checkbox with label */
+  gap: 6px; /* Adds space between checkbox and text */
+  font-size: 0.82rem; /* Matches diagnostic chip typography */
+  padding: 5px 10px; /* Matches secondary chip padding */
+  border-radius: 8px; /* Rounds chip corners */
+  background: var(--surface-alt); /* Matches chip backdrop */
+  border: 1px solid var(--border); /* Outlines toggle chip */
+  cursor: pointer; /* Shows pointer cursor on hover */
+} /* Closes toggle chip rule */
+
+.status-good { /* Colors signal status text green when clean */
+  color: var(--ok); /* Uses healthy green indicator */
+} /* Closes status good rule */
+
+.status-warn { /* Colors signal status text amber during warmup or weak framing */
+  color: var(--warn); /* Uses amber warning indicator */
+} /* Closes status warn rule */
+
+.status-danger { /* Colors signal status text red on excessive motion artifacts */
+  color: var(--danger); /* Uses red alert indicator */
+} /* Closes status danger rule */
+
 .bpm-substats { /* Arranges secondary FFT, Peak, and Status boxes */
   display: grid; /* Creates 3-column metrics strip */
   grid-template-columns: repeat(3, 1fr); /* Splits width into three equal cells */
