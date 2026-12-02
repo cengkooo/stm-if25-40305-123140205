@@ -38,6 +38,7 @@ Rancangan detail pipeline beserta alasan tiap langkah dan dampak jika langkah di
 - `js/main.js`: Pengendali utama loop frame, pergantian metode, dan status UI.
 - `img/`: Tangkapan layar aplikasi dan grafik perbandingan *raw vs filtered*.
 - `PIPELINE.md`: Dokumen rancangan arsitektur pipeline dan bahan crosscheck kelas.
+- `EXPERIMENTS.md`: Log pengujian sinyal sintetis, uji ketahanan webcam, dan hasil uji mandiri 1 menit.
 
 ---
 

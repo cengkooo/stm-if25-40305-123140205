@@ -185,6 +185,10 @@ body { /* Configures base document typography and background */
   object-fit: cover; /* Preserves aspect ratio inside stage bounds */
 } /* Closes video/canvas alignment rule */
 
+#overlay-canvas { /* Configures pointer interaction behavior on overlay canvas */
+  touch-action: none; /* Prevents page scroll while dragging shoulder ROIs */
+} /* Closes overlay canvas interaction rule */
+
 .stage-placeholder { /* Centers prompt text when webcam is turned off */
   position: absolute; /* Overlays video stage center */
   inset: 0; /* Covers full stage area */
