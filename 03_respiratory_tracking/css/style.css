@@ -1,0 +1,311 @@
+/* Stylesheet for Respiratory Tracking live webcam application */ /* Summarizes stylesheet purpose */
+
+:root { /* Defines global theme color tokens */
+  --bg: #0b1120; /* Sets deep navy page background */
+  --surface: #111827; /* Sets card surface background */
+  --surface-alt: #1e293b; /* Sets secondary panel background */
+  --border: #334155; /* Sets subtle slate border color */
+  --text: #f1f5f9; /* Sets primary light text color */
+  --muted: #94a3b8; /* Sets secondary muted text color */
+  --accent: #38bdf8; /* Sets cyan accent color */
+  --accent-strong: #0284c7; /* Sets darker cyan button background */
+  --warn: #f59e0b; /* Sets amber warning color */
+  --danger: #ef4444; /* Sets red error alert color */
+  --ok: #22c55e; /* Sets green active status color */
+} /* Closes root variable block */
+
+* { /* Applies consistent box sizing across all elements */
+  box-sizing: border-box; /* Includes padding and border within declared widths */
+} /* Closes universal selector */
+
+body { /* Configures base document typography and background */
+  margin: 0; /* Removes default browser body margin */
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; /* Uses clean system UI font stack */
+  background: var(--bg); /* Applies dark navy canvas background */
+  color: var(--text); /* Applies high-contrast light foreground text */
+  line-height: 1.5; /* Sets comfortable body line spacing */
+} /* Closes body rule */
+
+.app-shell { /* Centers and constrains overall application container */
+  max-width: 1280px; /* Limits layout width on large monitors */
+  margin: 0 auto; /* Centers container horizontally */
+  padding: 20px; /* Adds outer breathing room around content */
+} /* Closes app shell rule */
+
+.app-header { /* Arranges title and primary controls in top bar */
+  display: flex; /* Enables flexible horizontal layout */
+  flex-wrap: wrap; /* Wraps controls cleanly on narrower screens */
+  justify-content: space-between; /* Pushes title left and controls right */
+  align-items: center; /* Vertically centers header items */
+  gap: 16px; /* Adds spacing between title and button groups */
+  margin-bottom: 18px; /* Separates header from main grid */
+} /* Closes app header rule */
+
+.header-text h1 { /* Styles main application heading */
+  margin: 0 0 4px 0; /* Sets tight bottom spacing above privacy note */
+  font-size: 1.45rem; /* Sets clear readable heading size */
+} /* Closes heading rule */
+
+.privacy-note { /* Styles client-side privacy assurance text */
+  margin: 0; /* Removes default paragraph margin */
+  color: var(--ok); /* Uses green text to reinforce local privacy guarantee */
+  font-size: 0.9rem; /* Sets compact subtitle font size */
+} /* Closes privacy note rule */
+
+.header-controls { /* Groups camera button and method toggle bar */
+  display: flex; /* Places controls side by side */
+  flex-wrap: wrap; /* Allows wrapping on small viewports */
+  gap: 10px; /* Adds gap between camera button and method switch */
+  align-items: center; /* Aligns buttons along horizontal axis */
+} /* Closes header controls rule */
+
+.method-switch { /* Groups Metode A and Metode B toggle buttons */
+  display: inline-flex; /* Keeps toggle pair visually connected */
+  background: var(--surface); /* Sets container backdrop behind method buttons */
+  border: 1px solid var(--border); /* Outlines method switch group */
+  border-radius: 10px; /* Rounds outer switch corners */
+  padding: 4px; /* Insets active button slightly */
+  gap: 4px; /* Separates the two method buttons */
+} /* Closes method switch rule */
+
+.btn { /* Defines shared button geometry and interaction styles */
+  border: 1px solid transparent; /* Reserves border width to avoid layout shift */
+  border-radius: 8px; /* Rounds button corners */
+  padding: 9px 14px; /* Sets comfortable clickable padding */
+  font-size: 0.9rem; /* Sets crisp button label size */
+  font-weight: 600; /* Emphasizes button text */
+  cursor: pointer; /* Shows pointer hand on hover */
+  color: var(--text); /* Uses light text by default */
+  background: var(--surface-alt); /* Applies neutral slate background */
+  transition: background 0.15s ease, opacity 0.15s ease; /* Smooths hover and active transitions */
+} /* Closes base button rule */
+
+.btn:disabled { /* Styles disabled controls before tracking data exists */
+  opacity: 0.45; /* Dims inactive button visually */
+  cursor: not-allowed; /* Indicates non-interactive state */
+} /* Closes disabled button rule */
+
+.btn-primary { /* Highlights primary camera toggle action */
+  background: var(--accent-strong); /* Applies high-visibility cyan-blue fill */
+} /* Closes primary button rule */
+
+.btn-primary.is-stop { /* Changes camera button appearance when live */
+  background: #b91c1c; /* Applies red tint for stop camera action */
+} /* Closes stop state rule */
+
+.btn-method { /* Styles individual method toggle buttons */
+  background: transparent; /* Leaves inactive method button transparent */
+  color: var(--muted); /* Mutes inactive method label */
+} /* Closes method button rule */
+
+.btn-method.active { /* Highlights currently selected tracking method */
+  background: var(--accent-strong); /* Fills active method button */
+  color: #ffffff; /* Uses pure white text for contrast */
+} /* Closes active method rule */
+
+.btn-secondary { /* Styles secondary utility controls */
+  border-color: var(--border); /* Adds subtle border outline */
+} /* Closes secondary button rule */
+
+.alert-banner { /* Styles camera error notification banner */
+  background: rgba(239, 68, 68, 0.15); /* Sets translucent red background */
+  border: 1px solid var(--danger); /* Outlines alert with red border */
+  color: #fecaca; /* Sets readable light-red alert text */
+  padding: 12px 16px; /* Adds comfortable alert padding */
+  border-radius: 10px; /* Rounds alert corners */
+  margin-bottom: 16px; /* Separates alert from content cards */
+} /* Closes alert banner rule */
+
+.hidden { /* Utility class to hide inactive UI elements */
+  display: none !important; /* Removes element from visual layout */
+} /* Closes hidden rule */
+
+.main-grid { /* Arranges camera panel and telemetry panel in two columns */
+  display: grid; /* Enables CSS Grid layout */
+  grid-template-columns: 1.05fr 1fr; /* Gives camera and telemetry balanced columns */
+  gap: 18px; /* Separates columns and wrapped rows */
+} /* Closes main grid rule */
+
+@media (max-width: 960px) { /* Stacks panels vertically on tablets and phones */
+  .main-grid { /* Targets main layout grid inside narrow viewports */
+    grid-template-columns: 1fr; /* Collapses layout into single column */
+  } /* Closes responsive grid rule */
+} /* Closes media query */
+
+.card { /* Defines shared panel card styling */
+  background: var(--surface); /* Applies card surface color */
+  border: 1px solid var(--border); /* Outlines card cleanly */
+  border-radius: 14px; /* Rounds card corners */
+  padding: 16px; /* Adds internal card padding */
+} /* Closes card rule */
+
+.card-header { /* Aligns card heading with status pill */
+  display: flex; /* Uses flex row layout */
+  justify-content: space-between; /* Places title left and badge right */
+  align-items: center; /* Centers items vertically */
+  margin-bottom: 12px; /* Separates header from video stage */
+  gap: 10px; /* Prevents crowding when badge text grows */
+} /* Closes card header rule */
+
+.card-header h2, .chart-header h2 { /* Standardizes panel section headings */
+  margin: 0; /* Removes default heading margin */
+  font-size: 1.05rem; /* Sets secondary heading size */
+} /* Closes section heading rule */
+
+.status-badge { /* Styles live tracking status pill */
+  font-size: 0.8rem; /* Sets compact badge text size */
+  padding: 4px 10px; /* Pads badge pill horizontally */
+  border-radius: 999px; /* Creates pill shape */
+  background: var(--surface-alt); /* Sets neutral inactive pill color */
+  color: var(--muted); /* Sets muted inactive text color */
+  border: 1px solid var(--border); /* Outlines pill border */
+} /* Closes status badge rule */
+
+.status-badge.live { /* Highlights status pill while camera stream is active */
+  color: #bbf7d0; /* Sets soft green text */
+  border-color: var(--ok); /* Uses green border */
+  background: rgba(34, 197, 94, 0.14); /* Adds subtle green tint */
+} /* Closes live badge rule */
+
+.video-stage { /* Stacks HTML5 video and overlay canvas accurately */
+  position: relative; /* Establishes positioning context for absolute overlay */
+  width: 100%; /* Fills card width */
+  aspect-ratio: 4 / 3; /* Matches 640x480 webcam aspect ratio */
+  background: #020617; /* Sets black backdrop when camera is off */
+  border-radius: 10px; /* Rounds stage corners */
+  overflow: hidden; /* Clips video and canvas to rounded corners */
+  border: 1px solid var(--border); /* Frames video preview cleanly */
+} /* Closes video stage rule */
+
+#webcam-video, #overlay-canvas { /* Aligns video and canvas identically over stage */
+  position: absolute; /* Layers elements directly atop each other */
+  inset: 0; /* Stretches to all four stage edges */
+  width: 100%; /* Matches stage width */
+  height: 100%; /* Matches stage height */
+  object-fit: cover; /* Preserves aspect ratio inside stage bounds */
+} /* Closes video/canvas alignment rule */
+
+.stage-placeholder { /* Centers prompt text when webcam is turned off */
+  position: absolute; /* Overlays video stage center */
+  inset: 0; /* Covers full stage area */
+  display: flex; /* Uses flex centering */
+  align-items: center; /* Centers prompt vertically */
+  justify-content: center; /* Centers prompt horizontally */
+  padding: 20px; /* Prevents text touching edges */
+  text-align: center; /* Centers multi-line prompt text */
+  color: var(--muted); /* Uses muted slate text */
+  background: rgba(2, 6, 23, 0.78); /* Darkens backdrop behind prompt */
+} /* Closes stage placeholder rule */
+
+.stage-footer { /* Displays FPS chip, method chip, and ROI reset button */
+  display: flex; /* Arranges footer chips in a row */
+  flex-wrap: wrap; /* Wraps cleanly if space is tight */
+  align-items: center; /* Centers items vertically */
+  gap: 8px; /* Spaces chips evenly */
+  margin-top: 12px; /* Separates footer from video stage */
+} /* Closes stage footer rule */
+
+.meta-chip { /* Styles small diagnostic telemetry pills */
+  font-size: 0.82rem; /* Sets compact monospace-friendly size */
+  padding: 4px 10px; /* Pads diagnostic chip */
+  border-radius: 8px; /* Rounds chip corners */
+  background: var(--surface-alt); /* Sets chip background */
+  color: var(--text); /* Uses clear foreground color */
+  border: 1px solid var(--border); /* Outlines chip */
+} /* Closes meta chip rule */
+
+.guide-list { /* Styles onscreen user posture instructions */
+  margin: 12px 0 0 0; /* Separates guide from stage footer */
+  padding-left: 18px; /* Indents bullet points cleanly */
+  color: var(--muted); /* Keeps instructions subtle yet readable */
+  font-size: 0.86rem; /* Sets compact helper text size */
+} /* Closes guide list rule */
+
+.bpm-panel { /* Styles primary respiratory rate display container */
+  background: var(--surface-alt); /* Distinguishes BPM readout from card backdrop */
+  border: 1px solid var(--border); /* Outlines BPM card */
+  border-radius: 12px; /* Rounds panel corners */
+  padding: 14px; /* Adds internal breathing space */
+  margin-bottom: 14px; /* Separates BPM panel from chart header */
+} /* Closes BPM panel rule */
+
+.bpm-label { /* Styles respiratory rate title label */
+  font-size: 0.85rem; /* Sets subtle caption size */
+  color: var(--muted); /* Uses muted slate label color */
+  text-transform: uppercase; /* Uppercases metric label */
+  letter-spacing: 0.04em; /* Adds light tracking for readability */
+} /* Closes BPM label rule */
+
+.bpm-value-row { /* Aligns numeric BPM readout and unit suffix */
+  display: flex; /* Places number and unit side by side */
+  align-items: baseline; /* Aligns unit along number baseline */
+  gap: 10px; /* Separates large number from unit */
+  margin: 4px 0 12px 0; /* Spaces readout from substats */
+} /* Closes BPM value row rule */
+
+#bpm-value { /* Styles large headline BPM number */
+  font-size: 2.75rem; /* Makes BPM readable at a glance */
+  line-height: 1; /* Tightens vertical height of giant digits */
+  color: var(--accent); /* Highlights primary readout in cyan */
+} /* Closes BPM value rule */
+
+.bpm-unit { /* Styles breaths-per-minute unit text */
+  color: var(--muted); /* Mutes unit relative to number */
+  font-size: 0.95rem; /* Sets readable unit size */
+} /* Closes BPM unit rule */
+
+.bpm-substats { /* Arranges secondary FFT, Peak, and Status boxes */
+  display: grid; /* Creates 3-column metrics strip */
+  grid-template-columns: repeat(3, 1fr); /* Splits width into three equal cells */
+  gap: 8px; /* Separates metric cells */
+} /* Closes substats rule */
+
+.stat-box { /* Styles individual secondary metric box */
+  background: var(--surface); /* Darkens box relative to BPM panel */
+  border: 1px solid var(--border); /* Outlines metric cell */
+  border-radius: 8px; /* Rounds cell corners */
+  padding: 8px 10px; /* Pads label and value */
+  display: flex; /* Stacks label over value */
+  flex-direction: column; /* Orders label vertically above value */
+} /* Closes stat box rule */
+
+.stat-box span { /* Styles secondary stat label */
+  font-size: 0.75rem; /* Sets compact label size */
+  color: var(--muted); /* Uses muted label color */
+} /* Closes stat label rule */
+
+.stat-box strong { /* Styles secondary stat value */
+  font-size: 0.9rem; /* Sets readable value size */
+} /* Closes stat value rule */
+
+.chart-header { /* Aligns chart heading and comparison/export controls */
+  display: flex; /* Uses flex row layout */
+  flex-wrap: wrap; /* Wraps controls cleanly on smaller cards */
+  justify-content: space-between; /* Places title left and actions right */
+  align-items: center; /* Vertically centers header controls */
+  gap: 8px; /* Adds spacing between controls */
+  margin-bottom: 10px; /* Separates header from chart canvas */
+} /* Closes chart header rule */
+
+.chart-actions { /* Groups select dropdown and export buttons */
+  display: flex; /* Places chart controls inline */
+  flex-wrap: wrap; /* Allows wrapping if needed */
+  gap: 6px; /* Spaces chart action buttons */
+} /* Closes chart actions rule */
+
+.select-input { /* Styles waveform display mode dropdown */
+  background: var(--surface-alt); /* Matches button surface color */
+  color: var(--text); /* Uses light text */
+  border: 1px solid var(--border); /* Matches secondary button border */
+  border-radius: 8px; /* Rounds dropdown corners */
+  padding: 7px 10px; /* Pads dropdown text */
+  font-size: 0.85rem; /* Matches compact control font size */
+} /* Closes select input rule */
+
+.signal-chart { /* Styles real-time respiratory waveform canvas */
+  width: 100%; /* Fills telemetry card width */
+  height: auto; /* Preserves internal aspect ratio responsively */
+  border-radius: 10px; /* Rounds canvas corners */
+  border: 1px solid var(--border); /* Frames waveform canvas */
+  display: block; /* Removes inline bottom gap */
+} /* Closes signal chart rule */
