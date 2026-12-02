@@ -30,8 +30,8 @@ export class ClassicShoulderTracker { // Exports Method A classic optical flow s
       return this.loadingPromise; // Awaits ongoing load
     } // Ends deduplication guard
 
-    this.loadingPromise = loadOpenCvRuntime(onStatus).then((cvInstance) => { // Loads and binds OpenCV runtime
-      this.cv = cvInstance; // Stores initialized cv namespace
+    this.loadingPromise = loadOpenCvRuntime(onStatus).then((wrapper) => { // Loads and unwraps OpenCV runtime safely
+      this.cv = wrapper.instance; // Extracts cv namespace from plain non-thenable wrapper
       this.ready = true; // Marks tracker ready for frame processing
       return true; // Resolves init promise
     }); // Ends runtime promise chain
@@ -205,34 +205,57 @@ function createDefaultRois() { // Returns initial normalized [0..1] dual shoulde
   }; // Ends ROI defaults
 } // Ends createDefaultRois
 
-function loadOpenCvRuntime(onStatus) { // Injects OpenCV.js script tag and resolves once WASM runtime is ready
-  return new Promise((resolve, reject) => { // Wraps script loading and WASM init callbacks in a Promise
-    const tryResolveCv = async () => { // Checks and awaits initialized cv namespace safely
-      if (!window.cv) { // Checks if global cv exists yet
-        return false; // Signals not ready yet
-      } // Ends global existence check
-      if (typeof window.cv.then === 'function') { // Handles Promise-based @techstark/opencv-js builds
-        const resolved = await window.cv; // Awaits OpenCV runtime initialization promise
-        if (resolved && resolved.Mat) { // Verifies Mat constructor is exposed
-          window.cv = resolved; // Caches unwrapped cv object globally
-          resolve(resolved); // Resolves loader promise
-          return true; // Signals completion
-        } // Ends resolved Mat check
-      } // Ends Promise-style check
-      if (window.cv.Mat) { // Handles immediate synchronous object builds
-        resolve(window.cv); // Resolves loader promise with cv object
-        return true; // Signals completion
-      } // Ends immediate Mat check
-      return false; // Signals WASM runtime is still compiling
-    }; // Ends tryResolveCv helper
+export function isOpenCvReady(cvObj = window.cv) { // Synchronously checks if OpenCV WASM runtime and optical flow APIs are ready
+  return Boolean(cvObj && typeof cvObj.Mat === 'function' && typeof cvObj.calcOpticalFlowPyrLK === 'function'); // Verifies Mat and PyrLK presence without invoking .then()
+} // Ends isOpenCvReady
 
-    if (window.cv && window.cv.Mat) { // Resolves immediately if OpenCV was already loaded previously
-      resolve(window.cv); // Returns existing cv runtime
-      return; // Exits loader
+function loadOpenCvRuntime(onStatus) { // Injects OpenCV.js script tag and resolves safely without Emscripten thenable loops
+  return new Promise((resolve, reject) => { // Wraps script loading and WASM init callbacks in a Promise
+    let settled = false; // Guards against duplicate resolve/reject calls across timers and callbacks
+    let pollTimer = null; // Holds fallback polling interval ID before initialization
+    let timeoutTimer = null; // Holds download timeout guard ID before initialization
+
+    const cleanupTimers = () => { // Clears both polling and timeout timers safely
+      if (pollTimer !== null) { // Checks if polling interval was started
+        clearInterval(pollTimer); // Stops periodic readiness polling
+        pollTimer = null; // Clears interval handle
+      } // Ends pollTimer guard
+      if (timeoutTimer !== null) { // Checks if timeout guard was started
+        clearTimeout(timeoutTimer); // Cancels timeout rejection timer
+        timeoutTimer = null; // Clears timeout handle
+      } // Ends timeoutTimer guard
+    }; // Ends cleanupTimers
+
+    const finishResolve = () => { // Settles Promise once using a plain wrapper to bypass Emscripten Module.then
+      if (settled || !isOpenCvReady(window.cv)) { // Exits if already settled or WASM runtime is not ready yet
+        return false; // Signals initialization is still pending
+      } // Ends readiness guard
+      settled = true; // Marks loader Promise as settled
+      cleanupTimers(); // Stops polling and timeout timers immediately
+      try { // Safely removes Emscripten's self-returning .then property if configurable
+        delete window.cv.then; // Prevents infinite microtask loop if any code awaits window.cv later
+      } catch (_) { // Ignores non-configurable property errors safely
+        // Keeps going because plain wrapper below already prevents Promise unwrapping // Explains silent catch
+      } // Ends delete guard
+      resolve({ instance: window.cv }); // Wraps cv in plain object so Promise never unwraps cv.then
+      return true; // Confirms successful resolution
+    }; // Ends finishResolve
+
+    const finishReject = (err) => { // Settles Promise with an error exactly once
+      if (settled) { // Ignores late errors after Promise already settled
+        return; // Exits early
+      } // Ends settled guard
+      settled = true; // Marks loader Promise as settled
+      cleanupTimers(); // Stops polling and timeout timers
+      reject(err); // Rejects loader Promise with diagnostic error
+    }; // Ends finishReject
+
+    if (finishResolve()) { // Resolves immediately if OpenCV was already loaded previously
+      return; // Exits loader early
     } // Ends preloaded check
 
-    if (typeof onStatus === 'function') { // Reports download progress to UI banner/badge
-      onStatus('Memuat OpenCV.js (~8 MB)...'); // Informs user of initial library download
+    if (typeof onStatus === 'function') { // Reports download progress to UI banner and badge
+      onStatus('Memuat OpenCV.js (~10 MB), mohon tunggu...'); // Informs user of initial OpenCV download size
     } // Ends status callback check
 
     let script = document.querySelector('script[data-opencv="true"]'); // Reuses existing script tag if already appended
@@ -244,41 +267,42 @@ function loadOpenCvRuntime(onStatus) { // Injects OpenCV.js script tag and resol
       document.head.appendChild(script); // Appends script tag to document head
     } // Ends script creation check
 
-    const pollTimer = setInterval(async () => { // Polls periodically as safety net across OpenCV init variants
-      if (await tryResolveCv()) { // Checks if runtime finished initializing
-        clearInterval(pollTimer); // Stops polling once ready
-      } // Ends readiness check
-    }, 100); // Polls every 100 ms
+    pollTimer = setInterval(() => { // Polls synchronously so Emscripten Module.then is never invoked
+      finishResolve(); // Checks readiness and resolves once Mat + calcOpticalFlowPyrLK exist
+    }, 150); // Polls every 150 ms
 
-    const timeoutTimer = setTimeout(() => { // Guards against stalled network download
-      clearInterval(pollTimer); // Stops polling on timeout
-      reject(new Error('Gagal memuat OpenCV.js (timeout). Periksa koneksi internet lalu coba lagi.')); // Rejects with clear timeout message
-    }, 35000); // Sets 35-second timeout
+    timeoutTimer = setTimeout(() => { // Guards against stalled network download
+      finishReject(new Error('Gagal memuat OpenCV.js (timeout). Periksa koneksi internet lalu coba lagi.')); // Rejects with clear timeout message
+    }, 40000); // Sets 40-second timeout for slower connections
 
-    script.addEventListener('load', async () => { // Handles script download completion
-      if (await tryResolveCv()) { // Resolves immediately if runtime is already initialized
-        clearInterval(pollTimer); // Stops polling
-        clearTimeout(timeoutTimer); // Cancels timeout guard
-        return; // Exits handler
+    script.addEventListener('load', () => { // Attaches runtime listener once OpenCV script finishes downloading
+      if (finishResolve()) { // Resolves immediately if synchronous build already finished
+        return; // Exits load handler
       } // Ends immediate check
-      if (window.cv) { // Attaches Emscripten runtime callback if WASM is still compiling
+      if (window.cv instanceof Promise) { // Handles genuine Promise-returning OpenCV builds safely
+        window.cv.then((resolved) => { // Awaits native Promise wrapper once
+          if (resolved) { // Updates global cv reference if Promise returned resolved Module
+            window.cv = resolved; // Stores resolved cv namespace
+          } // Ends resolved check
+          finishResolve(); // Settles outer loader Promise cleanly
+        }, () => { // Handles native Promise rejection
+          finishReject(new Error('Gagal menginisialisasi runtime OpenCV.js.')); // Rejects with initialization error
+        }); // Ends native Promise handler
+        return; // Skips Emscripten callback setup for native Promise builds
+      } // Ends native Promise check
+      if (window.cv) { // Hooks Emscripten onRuntimeInitialized callback on Module object
         const prevCallback = window.cv.onRuntimeInitialized; // Preserves any existing callback
-        window.cv.onRuntimeInitialized = async () => { // Runs when WASM runtime finishes compiling
+        window.cv.onRuntimeInitialized = () => { // Fires when WASM compilation finishes
           if (typeof prevCallback === 'function') { // Invokes prior callback if present
             prevCallback(); // Calls previous handler
           } // Ends prior callback check
-          if (await tryResolveCv()) { // Confirms Mat availability and resolves
-            clearInterval(pollTimer); // Stops polling
-            clearTimeout(timeoutTimer); // Cancels timeout guard
-          } // Ends readiness check
+          finishResolve(); // Resolves outer loader Promise safely
         }; // Ends onRuntimeInitialized handler
       } // Ends window.cv guard
     }); // Ends script load listener
 
     script.addEventListener('error', () => { // Handles CDN script network failure
-      clearInterval(pollTimer); // Stops polling
-      clearTimeout(timeoutTimer); // Cancels timeout guard
-      reject(new Error('Gagal mengunduh OpenCV.js dari CDN.')); // Rejects with network error message
+      finishReject(new Error('Gagal mengunduh OpenCV.js dari CDN.')); // Rejects with network error message
     }); // Ends error listener
   }); // Ends Promise wrapper
 } // Ends loadOpenCvRuntime

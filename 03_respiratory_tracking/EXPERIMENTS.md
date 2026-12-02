@@ -59,7 +59,28 @@ Catat perubahan parameter yang dicoba saat pengujian webcam live apabila angka B
 
 ---
 
-## 5. Kesimpulan Eksperimen (Diisi Setelah Fase 5 Selesai)
+## 5. Log Troubleshooting: Hang & Lonjakan Memori Saat Memuat OpenCV.js
+
+*Status: Perbaikan sudah diterapkan pada [js/tracker-classic.js](js/tracker-classic.js) dan lolos simulasi Node.js (siap diuji ulang di browser).*
+
+### Gejala Masalah
+Saat menguji perpindahan ke **Metode A (Klasik - OpenCV.js)** di browser Brave, halaman membeku dengan peringatan *Page Unresponsive*, pemakaian CPU mencapai `36,8%`, dan konsumsi memori proses browser melonjak ke `2.150,6 MB`.
+
+### Akar Penyebab
+Pemeriksaan pada berkas CDN `@techstark/opencv-js@4.10.0-release.1/dist/opencv.js` (`10.378.211` byte) dan fungsi `loadOpenCvRuntime` di [js/tracker-classic.js](js/tracker-classic.js) menunjukkan penyebabnya adalah **infinite Promise thenable loop**:
+1. Build Emscripten pada `@techstark/opencv-js` mendefinisikan metode `Module["then"]` langsung pada objek `window.cv` yang memanggil callback dan mengembalikan `Module` kembali (`return Module`).
+2. Di `tryResolveCv()`, kode sebelumnya memanggil `const resolved = await window.cv` lalu `resolve(resolved)`.
+3. Karena objek hasil resolve masih memiliki properti `.then` berupa fungsi yang mengembalikan dirinya sendiri, engine JavaScript menjalankan mekanisme *thenable unwrapping* berulang kali tanpa henti di dalam antrean *microtask*, sehingga main thread terkunci total dan alokasi closure menumpuk hingga memori habis.
+
+### Rencana Solusi
+1. **Hapus `await window.cv` dan hindari `resolve(window.cv)` langsung:** Ganti menjadi pengecekan sinkron `isOpenCvReady()` (`typeof window.cv.Mat === 'function' && typeof window.cv.calcOpticalFlowPyrLK === 'function'`).
+2. **Netralkan *thenable trap*:** Hapus `window.cv.then` saat selesai (`try { delete window.cv.then; } catch (_) {}`) dan bungkus objek `cv` ke dalam objek polos `{ instance: window.cv }` saat memanggil `resolve(...)`.
+3. **Satu kali penyelesaian (`settled` guard):** Pastikan callback `onRuntimeInitialized` maupun polling interval `150 ms` hanya menyelesaikan Promise satu kali serta langsung membersihkan `clearInterval` dan `clearTimeout`.
+4. **Perjelas indikator ukuran unduhan:** Perbarui teks status menjadi `'Memuat OpenCV.js (~10 MB), mohon tunggu...'`.
+
+---
+
+## 6. Kesimpulan Eksperimen (Diisi Setelah Fase 5 Selesai)
 
 - **Metode Tracking Terbaik:** *(tentukan antara Metode A vs Metode B beserta alasannya berdasarkan tabel uji)*
 - **Komponen Preprocessing Paling Berpengaruh:** *(sertakan bukti grafik `img/` sebelum vs sesudah preprocessing)*
