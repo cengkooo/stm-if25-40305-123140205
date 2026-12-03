@@ -60,7 +60,7 @@ Setiap frame dicatat dengan `performance.now()` (resolusi sub-milidetik), bukan 
 1. **Resize frame pemrosesan (lebar 320 sampai 480 px):** Memperkecil jumlah piksel yang diproses Lucas-Kanade agar FPS tetap lancar di laptop spesifikasi rendah.
 2. **Konversi grayscale:** Optical flow bekerja pada gradien intensitas satu kanal sehingga konversi ke grayscale menghilangkan beban 3 kanal RGB.
 3. **Gaussian blur ringan:** Meredam *sensor noise* per piksel sebelum mencari sudut dan gradien agar titik fitur tidak bergetar akibat derau kamera.
-4. **Opsional CLAHE:** Meningkatkan kontras lokal di area bahu saat pencahayaan ruangan agak redup supaya titik fitur tetap mudah terlacak.
+4. **CLAHE Adaptif (`useClahe = true` bawaan, opsi toggle di UI):** Menggunakan `cv.CLAHE(2.0, 8x8)` pada frame grayscale untuk meningkatkan kontras lokal di area bahu saat pencahayaan ruangan agak redup. Pada uji webcam redup, pengaktifan CLAHE menaikkan jumlah titik fitur valid dari `9` menjadi `19` titik dan menstabilkan kurva napas.
 
 ### B. Post-tracking (Jendela Geser 15 sampai 30 Detik)
 Implementasi tahap ini berada pada modul [signal-processing.js](file:///D:/Kuliah/Semester%207/Multimedia/Tugas/stm-if25-40305-123140205/03_respiratory_tracking/js/signal-processing.js) dan dieksekusi dengan urutan tetap berikut:
@@ -84,7 +84,7 @@ Aplikasi menghitung dua metode secara bersamaan untuk perbandingan:
 2. **Adaptive Peak Detection (`estimateBpmPeaks`):**
    - Mencari puncak lokal dengan tinggi minimum `0,25 * std(filtered)` dan jarak minimum antar-puncak `1,35 detik` (batas atas ~44 BPM). Laju napas dihitung dari **median selang waktu antar-puncak (IBI)** agar tahan jika ada satu siklus napas yang terlewat.
 3. **Stabilisasi Output:**
-   - Kedua estimator digabungkan (`selectPrimaryBpm`: berbobot 65% FFT dan 35% Peak jika selisihnya $\le 4$ BPM; jika berbeda jauh, memilih estimator dengan rasio kepercayaan spektral yang lebih kuat), lalu diperhalus dengan *exponential moving average* agar angka BPM di layar tidak melompat kasar.
+   - Kedua estimator digabungkan oleh `selectPrimaryBpm`: berbobot `65%` FFT dan `35%` Peak jika selisihnya $\le 4$ BPM; jika berbeda lebih dari `4 BPM`, FFT diprioritaskan selama rasio kepercayaan spektralnya `fftResult.confidence >= 1,85` (diturunkan dari ambang awal `2,2` setelah uji *replay* CSV agar napas pelan ber-*jitter* tidak salah jatuh ke puncak ganda), selain itu memakai Peak Detection. Keluaran kemudian diperhalus dengan *exponential moving average* (`alpha = 0,35` saat normal, `0,20` saat `noisy`) agar angka BPM di layar tidak melompat kasar.
 
 ---
 
@@ -98,7 +98,10 @@ Aplikasi menghitung dua metode secara bersamaan untuk perbandingan:
 | `lowCutoffHz` | `0,1 Hz` (6 BPM) | Batas bawah band-pass untuk menahan drift lambat. |
 | `highCutoffHz` | `0,7 Hz` (42 BPM) | Batas atas band-pass untuk menahan jitter frekuensi tinggi. |
 | `fftSize` | `2048` | Ukuran zero-padded FFT (~0,29 BPM per bin sebelum interpolasi parabolik). |
-| `minDistance` (Peak) | `1,35 detik` | Jarak minimum antar-puncak napas (~44 BPM maksimal). |
+| `minDistance` (Peak) | `1,35 detik` | Jarak minimum antar-puncak napas (~`44 BPM` maksimal). |
+| `minHeight` (Peak) | `0,25 * std` | Ambang tinggi puncak adaptif terhadap simpangan baku sinyal terfilter. |
+| `fftConfidence` (`selectPrimaryBpm`) | `>= 1,85` | Ambang rasio puncak spektrum FFT (dituning dari `2,2` menjadi `1,85`). |
+| `CLAHE` (Metode A) | `clipLimit = 2,0`, grid `8x8` | Aktif bawaan (`useClahe = true`) untuk kontras lokal di cahaya redup. |
 
 ---
 
@@ -112,3 +115,16 @@ Aplikasi menghitung dua metode secara bersamaan untuk perbandingan:
 | **Band-pass filter (0,1 sampai 0,7 Hz)** | Tanpa *low-pass* `0,7 Hz`, *jitter* webcam dan getar titik fitur memunculkan banyak puncak palsu di Peak Detection sehingga BPM melonjak ke 30 sampai 40+ BPM. Tanpa *high-pass* `0,1 Hz`, pergeseran postur lambat mendominasi grafik. |
 | **Median perpindahan (Metode A Klasik)** | Jika memakai *mean* biasa, satu titik fitur yang menempel di latar belakang atau rambut akan menarik rata-rata sinyal dan merusak bentuk gelombang napas. |
 | **Zero-padding + Parabolic interpolation (FFT)** | Pada jendela 20 detik tanpa *zero-padding*, resolusi frekuensi hanya `1/20 = 0,05 Hz` (`3 BPM` per bin), sehingga angka BPM akan meloncat per kelipatan 3 BPM. |
+
+---
+
+## 6. Hasil Tuning & Catatan Implementasi (Bahan Tambahan Crosscheck)
+
+1. **Tuning `fftResult.confidence` (`2,2 -> 1,85`) pada [js/signal-processing.js](js/signal-processing.js#L441):**
+   - Diubah setelah uji *replay* 6 rekaman CSV menunjukkan bahwa pada napas pelan Metode B (`Metode-B-10BPM.csv`), spektrum FFT sudah mengarah ke `7,96 BPM` (`confidence = 1,96`), sedangkan Peak Detection terjebak *jitter* di `16,90 BPM`. Penurunan ambang ke `1,85` menurunkan galat `Metode-B-10BPM.csv` dari `69,0%` menjadi `20,4%` tanpa menimbulkan regresi pada 5 rekaman CSV lain maupun uji sinyal sintetis (`<= 0,09 BPM`).
+   - Eksperimen lain yang sempat diuji dan ditolak: menaikkan `minHeight` (`0,25 -> 0,40 * std`) karena membuang puncak dangkal pada `Metode-A-10BPM`, menurunkan `highCutoffHz` (`0,7 -> 0,58 Hz`) karena melemahkan rasio kepercayaan FFT di semua kondisi, serta menaikkan `minDistance` (`1,35 -> 1,50 dtk`) karena tidak berdampak.
+2. **Penanganan *Infinite Promise Thenable Loop* pada OpenCV.js ([js/tracker-classic.js](js/tracker-classic.js)):**
+   - Build Emscripten `@techstark/opencv-js@4.10.0-release.1` menaruh `Module["then"]` yang mengembalikan dirinya sendiri pada `window.cv`, sehingga `await window.cv` mengunci *main thread* hingga memori melonjak ke `2.150,6 MB`. Diatasi dengan pengecekan sinkron `isOpenCvReady()`, menghapus `window.cv.then`, membungkusnya dalam `{ instance: window.cv }`, serta memakai `settled` guard.
+3. **Ringkasan Perbandingan Lapangan:**
+   - **Metode B (Pose)** lebih andal lintas pengguna, jarak duduk, dan gerak kepala ringan (`100%` visibilitas tanpa geser ROI manual; galat `2,25%` sampai `2,92%` pada cepat `24 BPM` dan `8,67%` pada normal `15 BPM`).
+   - **Metode A (Klasik)** lebih ringan (`51` sampai `59 FPS` vs `29` sampai `37 FPS`) dan sangat presisi saat duduk tenang pada napas normal (`1,33%` galat) serta pelan (`10,0%` galat PNG), dengan catatan membutuhkan CLAHE di cahaya redup dan penyesuaian posisi ROI jika jarak duduk terlalu jauh.

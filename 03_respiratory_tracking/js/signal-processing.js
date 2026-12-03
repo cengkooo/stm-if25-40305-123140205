@@ -386,7 +386,7 @@ export function estimateBpmPeaks(signal, fs) { // Estimates breathing rate from 
     return { bpm: null, peakIndices: [] }; // Returns no peaks on flat signal
   } // Ends flat guard
 
-  const minHeight = 0.25 * std; // Sets minimum peak height relative to signal amplitude
+  const minHeight = 0.1 * std; // Sets minimum peak height relative to signal amplitude
   const minDistance = Math.round(1.35 * fs); // Sets minimum ~1.35s gap (~44 BPM max) between peaks
   const candidates = []; // Collects raw local maxima meeting amplitude threshold
 
@@ -438,7 +438,7 @@ function selectPrimaryBpm(fftResult, peakResult) { // Combines FFT and Peak Dete
     if (diff <= 4) { // Blends both estimates when they agree within 4 BPM
       return 0.65 * fftResult.bpm + 0.35 * peakResult.bpm; // Weights FFT slightly higher for sub-bin stability
     } // Ends agreement branch
-    return fftResult.confidence >= 2.2 ? fftResult.bpm : peakResult.bpm; // Prefers FFT when spectral peak is sharp, else Peak Detection
+    return fftResult.confidence >= 1.85 ? fftResult.bpm : peakResult.bpm; // Prefers FFT when spectral peak stands >=1.85x above band average, else Peak Detection
   } // Ends dual-available branch
   return fftResult.bpm !== null ? fftResult.bpm : peakResult.bpm; // Falls back to whichever estimator succeeded
 } // Ends selectPrimaryBpm

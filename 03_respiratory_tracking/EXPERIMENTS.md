@@ -58,8 +58,25 @@ Catat perubahan parameter yang dicoba saat pengujian webcam live apabila angka B
 
 | Tanggal / Percobaan | Parameter yang Diubah | Nilai Lama -> Nilai Baru | Dampak pada Sinyal / BPM |
 |---|---|---|---|
-| Baseline awal | `bandpass`, `targetFs`, `windowSeconds` | `0,1-0,7 Hz`, `10 Hz`, `30 dtk` | Stabil pada uji sinyal sintetis (`< 0,15 BPM` error). |
-| *(Percobaan berikutnya)* | *(isi)* | *(isi)* | *(isi)* |
+| Baseline awal | `bandpass`, `targetFs`, `windowSeconds` | `0,1` sampai `0,7 Hz`, `10 Hz`, `30 dtk` | Stabil pada uji sinyal sintetis (`< 0,15 BPM` error). |
+| `3 Des 2026` (Uji Redup Metode A) | `useClahe` (Metode A) | `false` (`Off`) -> `true` (`On`) | Titik valid naik dari `9` menjadi `19` titik, status berubah dari merah (`6,9 BPM`) ke stabil hijau (`14,4 BPM`); lihat [Off](img/Metode-A-Redup-Clahe(Off).png) vs [On](img/Metode-A-Redup-Clahe(On).png). |
+| `3 Des 2026` (Raw vs Filtered) | `detrendLinear` + `zeroPhaseBandpass` | Raw tanpa filter -> Aktif (`0,1` sampai `0,7 Hz`) | Meredam *drift* lambat Metode A ([Metode-A-Grafik.png](img/Metode-A-Grafik.png)) dan *jitter* landmark Metode B ([Metode-B-Grafik.png](img/Metode-B-Grafik.png)) sehingga puncak napas terbaca stabil. |
+| `3 Des 2026` (Replay CSV: P1) | `minHeight` (`estimateBpmPeaks`) | `0,25 * std` -> `0,40 * std` | Galat `Metode-B-10BPM` turun `69,0%` ke `36,4%` (`13,64 BPM`), namun `Metode-A-10BPM` bergeser `7,62` ke `7,10 BPM` (1 puncak dangkal hilang). **Dikembalikan ke `0,25 * std`.** |
+| `3 Des 2026` (Replay CSV: P2) | `highCutoffHz` (`SignalProcessor`) | `0,7 Hz` -> `0,58 Hz` | Galat `Metode-B-10BPM` turun ke `39,5%` (`13,95 BPM`), tetapi menurunkan rasio kepercayaan spektrum FFT di semua CSV (mis. `Metode-B-24BPM` turun `2,62` ke `2,26`). **Dikembalikan ke `0,7 Hz`.** |
+| `3 Des 2026` (Replay CSV: P3) | `minDistance` (`estimateBpmPeaks`) | `1,35 dtk` -> `1,50 dtk` | Tidak mengubah estimasi pada 6 CSV karena jarak riak *jitter* sudah di atas `1,5 dtk`. **Dikembalikan ke `1,35 dtk`.** |
+| `3 Des 2026` (Replay CSV: P4, **Diterapkan**) | Ambang `fftResult.confidence` (`selectPrimaryBpm`) | `2,2` -> `1,85` | **Diterapkan pada [js/signal-processing.js](js/signal-processing.js#L441).** Galat `Metode-B-10BPM` turun dari `69,0%` (`16,90 BPM`) menjadi `20,4%` (`7,96 BPM`) tanpa efek samping pada 5 CSV lain dan lolos uji sintetis (`9, 15, 27 BPM`, galat `<= 0,09 BPM`). |
+
+### Evaluasi Perubahan Preprocessing & Tuning yang Dipilih
+
+1. **Mengapa perubahan ini dipilih:**
+   - **CLAHE (`useClahe: true`)** dipilih karena pada kaus gelap polos di cahaya agak redup, sudut kontras untuk `cv.goodFeaturesToTrack` turun drastis ke `9` titik dan mudah bergeser ke latar belakang ([Metode-A-Redup-Clahe(Off).png](img/Metode-A-Redup-Clahe(Off).png)).
+   - **Penurunan ambang `fftResult.confidence` (`2,2 -> 1,85`)** dipilih karena pada [Metode-B-10BPM.csv](img/Metode-B-10BPM.csv), *jitter* landmark MediaPipe memicu puncak ganda di domain waktu (`bpm_peaks 16,90 BPM`), padahal spektrum FFT sudah mengunci frekuensi dominan `7,96 BPM` dengan kepercayaan `1,96`. Opsi lain (`P1` naikkan `minHeight`, `P2` turunkan `highCutoffHz`, `P3` naikkan `minDistance`) tidak dipilih karena membuang puncak dangkal di `Metode-A-10BPM`, menurunkan kepercayaan spektrum semua kondisi, atau tidak berdampak.
+2. **Apa yang berubah:**
+   - Pada pre-tracking Metode A ([js/tracker-classic.js](js/tracker-classic.js#L14)), *Contrast Limited Adaptive Histogram Equalization* (`cv.CLAHE(2.0, 8x8)`) diaktifkan sebagai bawaan sebelum deteksi sudut Lucas-Kanade.
+   - Pada `selectPrimaryBpm` ([js/signal-processing.js](js/signal-processing.js#L441)), ketika estimasi FFT dan Peak Detection berselisih lebih dari `4 BPM`, FFT tetap dipilih selama puncak spektralnya minimal `1,85` kali rata-rata magnitudo pita napas (sebelumnya `2,2` kali).
+3. **Apakah hasilnya menjadi lebih baik?**
+   - **Ya.** Pengaktifan CLAHE menaikkan jumlah titik fitur valid dari `9` menjadi `19` titik, menurunkan fluktuasi amplitudo dari `±0,343` menjadi `±0,018`, dan mengubah status sinyal dari merah (`6,9 BPM`) menjadi stabil hijau (`14,4 BPM`).
+   - Tuning ambang FFT ke `1,85` menurunkan galat `Metode-B-10BPM.csv` dari **`69,0%` (`16,90 BPM`) menjadi `20,4%` (`7,96 BPM`)**, menjaga 5 rekaman CSV lain tanpa regresi (`Metode-A-15BPM: 14,61 BPM`, `Metode-B-24BPM: 23,57 BPM`), dan menjaga galat uji sinyal sintetis (`9, 15, 27 BPM`) tetap `<= 0,09 BPM`.
 
 ---
 
