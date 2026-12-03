@@ -21,16 +21,16 @@ Hasil baseline menunjukkan tahap **resampling 10 Hz + detrending OLS + band-pass
 
 ---
 
-## 2. Uji Ketahanan Webcam Live (Diisi Saat Fase 5.1)
+## 2. Uji Ketahanan Webcam Live (Fase 5.1)
 
-Jalankan aplikasi melalui `http://localhost:8080` atau URL GitHub Pages, lalu catat perilaku sinyal pada kondisi berikut:
+Pengujian dijalankan melalui `http://localhost:8080` menggunakan webcam fisik dan didokumentasikan pada folder [img/](img/).
 
 | Skenario Ketahanan | Metode A (Klasik) | Metode B (Pose) | Catatan Stabilitas Sinyal |
 |---|---|---|---|
-| Pencahayaan Terang (50 sampai 80 cm) | *(isi hasil)* | *(isi hasil)* | *(isi observasi)* |
-| Pencahayaan Agak Redup | *(isi hasil)* | *(isi hasil)* | *(isi observasi, cek efek CLAHE)* |
-| Gerak Kepala / Badan Ringan | *(isi hasil)* | *(isi hasil)* | *(isi observasi, cek efek detrending)* |
-| Jarak Duduk Lebih Dekat / Jauh | *(isi hasil)* | *(isi hasil)* | *(isi observasi, cek normalisasi lebar bahu)* |
+| Pencahayaan Terang (50 sampai 80 cm) | `10,7 BPM` (FFT `10,7`, IBI `18,8`), `53,6 FPS`, `29` titik valid, CLAHE aktif, status hijau `Sinyal baik` ([Metode-A-Terang.png](img/Metode-A-Terang.png)) | `7,9 BPM` (FFT `6,6`, IBI `10,3`), `30,6 FPS`, visibilitas `100%`, status hijau `Sinyal baik` ([Metode-B-Terang.png](img/Metode-B-Terang.png)) | Keduanya berstatus stabil. Metode A melacak `29` titik valid (jendela `23 detik`). Metode B berjalan penuh `30 detik` dengan landmark terkunci `100%`, dan pergeseran raw di awal (`0` sampai `7 detik`) diredam oleh detrending dan band-pass. |
+| Pencahayaan Agak Redup | **CLAHE Off:** `6,9 BPM`, `9` titik valid, status merah ([Metode-A-Redup-Clahe(Off).png](img/Metode-A-Redup-Clahe(Off).png)). **CLAHE On:** `14,4 BPM`, `19` titik valid, status hijau ([Metode-A-Redup-Clahe(On).png](img/Metode-A-Redup-Clahe(On).png)) | `8,2 BPM` (FFT `8,2`, IBI `24,0`), `32,1 FPS`, visibilitas `100%`, status hijau `Sinyal baik` ([Metode-B-Redup.png](img/Metode-B-Redup.png)) | Efek CLAHE pada Metode A terlihat nyata: tanpa CLAHE pada baju gelap dan cahaya redup, titik turun ke `9` dan muncul peringatan gerak (`±0,343`); saat CLAHE aktif, titik naik ke `19` dan kurva periodik terbentuk bersih (`±0,018`). Metode B tetap `100%` terlihat, namun noise raw membuat Peak IBI (`24,0`) terpaut jauh dari FFT (`8,2`). |
+| Gerak Kepala / Badan Ringan | `6,7 BPM` (FFT `6,7`, IBI `12,2`), `56,5 FPS`, `13` titik valid, status merah `Gerakan badan terlalu besar` ([Metode-A-Gerak-Kepala-Ringan.png](img/Metode-A-Gerak-Kepala-Ringan.png)) | `12,7 BPM` (FFT `12,5`, IBI `16,7`), `29,8 FPS`, visibilitas `100%`, status hijau `Sinyal baik` ([Metode-B-Gerak-Kepala-Ringan.png](img/Metode-B-Gerak-Kepala-Ringan.png)) | Pada Metode A, gerak kepala/bahu memicu lonjakan awal hingga `±1,011` sebelum diredam detrending dan band-pass. Metode B lebih tahan terhadap gerak kepala karena hanya mengunci titik bahu `11` dan `12` (jendela `23 detik`). |
+| Jarak Duduk Lebih Dekat / Jauh | **Dekat:** `8,0 BPM` (FFT `6,6`, IBI `11,3`), `58,4 FPS`, `18` titik ([Metode-A-Dekat.png](img/Metode-A-Dekat.png)). **Jauh:** `19,3 BPM` (FFT `19,6`, IBI `12,6`), `58,2 FPS`, `18` titik ([Metode-A-Jauh.png](img/Metode-A-Jauh.png)) | **Dekat:** `10,3 BPM` (FFT `10,3`, IBI `16,9`), `33,4 FPS`, `100%` ([Metode-B-Dekat.png](img/Metode-B-Dekat.png)). **Jauh:** `19,1 BPM` (FFT `16,5`, IBI `20,7`), `37,5 FPS`, `100%` ([Metode-B-Jauh.png](img/Metode-B-Jauh.png)) | Normalisasi skala menjaga amplitudo tetap terukur di kedua jarak (`±0,051` dekat vs `±0,023` jauh pada Metode A). Kedua metode konsisten menghasilkan angka sekelas di tiap jarak (`8,0` vs `10,3` saat dekat; `19,3` vs `19,1` saat jauh), meski pada jarak jauh sebagian titik ROI kanan Metode A melebar ke dinding belakang. |
 
 ---
 
@@ -42,9 +42,13 @@ Gunakan penghitung napas manual atau metronom selama **60 detik** penuh pada tia
 
 | Kecepatan Napas | Manual (BPM) | Metode A: Klasik (BPM) | Galat Metode A | Metode B: Pose (BPM) | Galat Metode B |
 |---|---:|---:|---:|---:|---:|
-| Pelan (~8 sampai 10 BPM) | *(isi)* | *(isi)* | *(isi)* | *(isi)* | *(isi)* |
-| Normal (~12 sampai 18 BPM) | *(isi)* | *(isi)* | *(isi)* | *(isi)* | *(isi)* |
-| Cepat (~24 sampai 30 BPM) | *(isi)* | *(isi)* | *(isi)* | *(isi)* | *(isi)* |
+| Pelan (~8 sampai 10 BPM) | `10,0` | `11,0` ([PNG](img/Metode-A-10BPM.png)) / `7,39` ([CSV](img/Metode-A-10BPM.csv)) | `1,00 BPM` (`10,0%`) / `2,61 BPM` (`26,1%`) | `7,4` ([PNG](img/Metode-B-10BPM.png)) / `18,00` ([CSV](img/Metode-B-10BPM.csv), FFT `7,96`) | `2,60 BPM` (`26,0%`) / `8,00 BPM` (`80,0%`) |
+| Normal (~12 sampai 18 BPM) | `15,0` | `14,8` ([PNG](img/Metode-A-15BPM.png)) / `14,57` ([CSV](img/Metode-A-15BPM.csv)) | `0,20 BPM` (`1,33%`) / `0,43 BPM` (`2,87%`) | `13,7` ([PNG](img/Metode-B-15BPM.png)) / `13,33` ([CSV](img/Metode-B-15BPM.csv)) | `1,30 BPM` (`8,67%`) / `1,67 BPM` (`11,13%`) |
+| Cepat (~24 sampai 30 BPM) | `24,0` | `19,4` ([PNG](img/Metode-A-24BPM.png)) / `19,22` ([CSV](img/Metode-A-24BPM.csv)) | `4,60 BPM` (`19,17%`) / `4,78 BPM` (`19,92%`) | `23,3` ([PNG](img/Metode-B-24BPM.png)) / `23,46` ([CSV](img/Metode-B-24BPM.csv)) | `0,70 BPM` (`2,92%`) / `0,54 BPM` (`2,25%`) |
+
+> **Catatan Uji Pelan (`10 BPM`):**
+> - **Metode A:** Pada [Metode-A-10BPM.png](img/Metode-A-10BPM.png) terukur `11,0 BPM` (galat `1,00 BPM` / `10,0%`). Dua detik kemudian pada [Metode-A-10BPM.csv](img/Metode-A-10BPM.csv), nilainya turun ke `7,39 BPM` (`fft 7,45`, `peaks 7,95`) karena puncak awal di `t = 3,6 dtk` bergeser keluar dari jendela `30 detik` sementara bagian akhir (`24` sampai `30 detik`) datar.
+> - **Metode B:** Pada [Metode-B-10BPM.png](img/Metode-B-10BPM.png) terbaca `7,4 BPM` (galat `2,60 BPM` / `26,0%`), dan di [Metode-B-10BPM.csv](img/Metode-B-10BPM.csv) komponen `bpm_fft` masih stabil di `7,96 BPM` (galat `20,4%`). Namun `bpm_primary` pada CSV sempat melompat ke `18,00 BPM` (`bpm_peaks 16,90`) karena *jitter* landmark MediaPipe memicu deteksi puncak palsu saat bahu bergerak lambat.
 
 ---
 
@@ -80,7 +84,8 @@ Pemeriksaan pada berkas CDN `@techstark/opencv-js@4.10.0-release.1/dist/opencv.j
 
 ---
 
-## 6. Kesimpulan Eksperimen (Diisi Setelah Fase 5 Selesai)
+## 6. Kesimpulan Eksperimen
 
-- **Metode Tracking Terbaik:** *(tentukan antara Metode A vs Metode B beserta alasannya berdasarkan tabel uji)*
-- **Komponen Preprocessing Paling Berpengaruh:** *(sertakan bukti grafik `img/` sebelum vs sesudah preprocessing)*
+- **Metode Tracking Terbaik (Untuk Penggunaan Lintas Pengguna & Kamera):** **Metode B (Pose - MediaPipe)** lebih andal untuk skenario pemakaian umum karena mampu mengunci landmark bahu `11` dan `12` (`100%` visibilitas) tanpa perlu menggeser kotak ROI secara manual ketika jarak duduk berubah atau saat kepala miring ringan, serta sangat akurat pada laju napas normal (`13,7 BPM`, galat `8,67%`) maupun cepat (`23,3 BPM` PNG / `23,46 BPM` CSV, galat `2,92%` / `2,25%`).
+- **Kelebihan Metode A (Klasik - OpenCV.js):** Berjalan jauh lebih ringan (`51` sampai `59 FPS` vs `29` sampai `37 FPS` pada Metode B) dan sangat presisi pada uji napas normal (`14,8 BPM`, galat `1,33%`) serta pelan (`11,0 BPM`, galat `10,0%` pada PNG), namun sensitif terhadap gerak badan/kepala, cahaya redup tanpa CLAHE, serta pergeseran posisi bahu keluar dari ROI default.
+- **Komponen Preprocessing Paling Berpengaruh:** Kombinasi **detrending linear + band-pass zero-phase (`0,1` sampai `0,7 Hz`)** sebagaimana terlihat pada [Metode-A-Grafik.png](img/Metode-A-Grafik.png) (meredam *drift* lambat) dan [Metode-B-Grafik.png](img/Metode-B-Grafik.png) (meredam *jitter* landmark dan *drift* naik), ditambah **CLAHE** untuk menaikkan jumlah titik fitur valid Metode A di pencahayaan redup ([CLAHE Off](img/Metode-A-Redup-Clahe(Off).png) `9` titik vs [CLAHE On](img/Metode-A-Redup-Clahe(On).png) `19` titik).
