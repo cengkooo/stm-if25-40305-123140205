@@ -3,7 +3,7 @@
 Aplikasi web **webcam live** di browser untuk melacak gerak vertikal bahu, mengonversinya menjadi sinyal napas $y(t)$, membersihkan sinyal melalui pipeline preprocessing, dan menghitung laju napas (napas per menit / BPM) secara real-time menggunakan dua metode yang dapat dibandingkan langsung (**Metode A: Klasik Optical Flow** dan **Metode B: Pose Landmark**).
 
 - **URL Aplikasi Live:** `https://cengkooo.github.io/stm-if25-40305-123140205/03_respiratory_tracking/` *(aktifkan GitHub Pages pada pengaturan repositori)*
-- **Link Video Demo (1 sampai 3 Menit):** *(akan diisi setelah rekam dan unggah video)*
+- **Link Video Demo (1 sampai 3 Menit):** `https://youtu.be/huPEYwjqZGc`
 - **Repositori Folder Tugas:** `https://github.com/cengkooo/stm-if25-40305-123140205/tree/main/03_respiratory_tracking`
 
 ---
